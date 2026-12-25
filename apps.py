@@ -6,17 +6,32 @@ import webbrowser
 
 
 def start_menu():
-    out = subprocess.run(
-        ["powershell", "-NoProfile", "-Command",
-         "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-         "Get-StartApps | ConvertTo-Json"],
-        capture_output=True, encoding="utf-8", errors="replace",
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+             "Get-StartApps | ConvertTo-Json"],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        parsed = json.loads(out or "[]")
+    except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError) as error:
+        print("Start menu scan error:", type(error).__name__)
+        return {}
+    if isinstance(parsed, dict):
+        parsed = [parsed]
+    if not isinstance(parsed, list):
+        return {}
     apps = {}
-    for app in json.loads(out or "[]"):
-        name = " ".join(re.sub(r"[^a-z0-9]+", " ", app["Name"].lower()).split())
+    for app in parsed:
+        if not isinstance(app, dict):
+            continue
+        raw_name = str(app.get("Name") or "")
+        app_id = app.get("AppID")
+        if not app_id:
+            continue
+        name = " ".join(re.sub(r"[^a-z0-9]+", " ", raw_name.lower()).split())
         if name and "uninstall" not in name:
-            apps[name] = app["AppID"]
+            apps[name] = app_id
     return apps
 
 

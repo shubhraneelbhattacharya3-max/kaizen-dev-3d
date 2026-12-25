@@ -42,7 +42,7 @@ LATITUDE, LONGITUDE = 22.57, 88.36
 WEATHER = ["what is the weather", "what is the weather outside",
            "what's the weather", "what's the weather outside",
            "how is the weather", "how is the weather outside"]
-ASK = ["research", "i have a question", "open report"]
+ASK = ["research", "i have a question"]
 EDGE_PATHS = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -79,24 +79,27 @@ last_scan = None
 awake_until = 0  # 0 means asleep
 hud_state = {"mode": "ONLINE", "log": [], "question": "", "answer": "", "level": 0,
              "history": [], "task": None, "muted": False}
+state_lock = threading.Lock()
 
 
 def update(mode=None, event=None, question=None, answer=None, level=0):
     """Tell the HUD what is happening right now."""
-    if mode:
-        hud_state["mode"] = mode
-    if event:
-        hud_state["log"] = (hud_state["log"] + [event])[-10:]
-    if question is not None:
-        hud_state["question"] = question
-    if answer is not None:
-        hud_state["answer"] = answer
-    hud_state["level"] = level
-    if hud_process and hud_process.poll() is not None:
-        hud_state["hud"] = False  # you closed the dashboard yourself
+    with state_lock:
+        if mode:
+            hud_state["mode"] = mode
+        if event:
+            hud_state["log"] = (hud_state["log"] + [event])[-10:]
+        if question is not None:
+            hud_state["question"] = question
+        if answer is not None:
+            hud_state["answer"] = answer
+        hud_state["level"] = level
+        if hud_process and hud_process.poll() is not None:
+            hud_state["hud"] = False  # you closed the dashboard yourself
+        payload = json.dumps(hud_state)
     try:
         temp = Path(__file__).parent / "state.tmp"
-        temp.write_text(f"apply({json.dumps(hud_state)})", encoding="utf-8")
+        temp.write_text(f"apply({payload})", encoding="utf-8")
         os.replace(temp, temp.with_name("state.js"))
     except OSError:
         pass  # the HUD was reading it; the next update will land
@@ -210,7 +213,7 @@ def weather():
         with urllib.request.urlopen(url, timeout=8) as r:
             now = json.load(r)["current"]
     except Exception as e:
-        print("Weather error:", e)
+        print("Weather error:", type(e).__name__)
         return "I couldn't get the weather. Check the internet."
     rain = "It's raining." if now["precipitation"] > 0 else "No rain right now."
     return (f"It's {round(now['temperature_2m'])} degrees, feels like "
@@ -304,8 +307,8 @@ def research(recording=None):
             recording, lambda mode, event, question=None:
             update(mode, event, question))
     except Exception as error:
-        print("Research error:", error)
-        update("ERROR", str(error)[:60])
+        print("Research error:", type(error).__name__)
+        update("ERROR", type(error).__name__[:60])
         say("Research failed. Check the window.")
         return
     seconds = f"answered in {time.time() - start:.1f}s"
@@ -511,8 +514,11 @@ def extra(text):
         return True
     link = re.fullmatch(r"open link (\d+)", text)
     if link and last_scan and 0 < int(link[1]) <= len(last_scan["prices"]):
+        url = str(last_scan["prices"][int(link[1]) - 1].get("url", ""))
+        if not url.startswith(("https://", "http://")):
+            return False
         hide_hud()
-        webbrowser.open(last_scan["prices"][int(link[1]) - 1]["url"])
+        webbrowser.open(url)
         return True
     if re.fullmatch(r"(close|hide)( the| this)? (report|scan|panel)", text):
         hud_state["scan"] = None
@@ -702,7 +708,7 @@ def smart(request, recording):
             show_task(steps[:5], len(steps[:5]))
         acted = bool(reply or steps)
     except Exception as error:
-        print("Command error:", error)
+        print("Command error:", type(error).__name__)
         update("ERROR")
         say("That didn't work. Check the window.")
         acted = True
@@ -735,7 +741,7 @@ def main():
     use_chrome()
     global HUD
     if "#" not in HUD:
-        HUD += panel.start(hud_state)
+        HUD += panel.start(hud_state, state_lock)
         subprocess.Popen([sys.executable,
                           str(Path(__file__).parent / "orb.py"),
                           str(os.getpid())])
@@ -806,12 +812,6 @@ def main():
                 say("Goodbye.")
                 hide_hud()
                 break
-            elif heard == "open report":
-                if last_report:
-                    hide_hud()
-                    os.startfile(last_report)
-                else:
-                    say("No report yet.")
             elif heard in ASK:
                 research()
             elif heard in WEATHER:
@@ -839,10 +839,14 @@ if __name__ == "__main__":
     sys.stderr = Log(sys.stderr)
     if not only_one_copy():
         sys.exit()
+    delay = 3
     while True:
+        started = time.time()
         try:
             main()
             break
-        except Exception:  # mic not ready, or lost after sleep
+        except Exception as error:  # mic not ready, or lost after sleep
+            print("Main loop error:", type(error).__name__)
             traceback.print_exc()
-            time.sleep(3)
+            delay = 3 if time.time() - started > 30 else min(delay * 2, 30)
+            time.sleep(delay)

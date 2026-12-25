@@ -18,7 +18,18 @@ TOKEN = secrets.token_hex(16)  # so other web pages can't send commands
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        size = min(int(self.headers.get("Content-Length", 0)), 2000)
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except (TypeError, ValueError):
+            self.send_response(400)
+            self.end_headers()
+            return
+        if length < 0:
+            self.send_response(400)
+            self.end_headers()
+            return
+        size = min(length, 2000)
         token, _, text = self.rfile.read(size).decode(
             "utf-8", "replace").partition("\n")
         if secrets.compare_digest(token.encode(), TOKEN.encode()) and text.strip():
@@ -68,17 +79,19 @@ def read_weather():
         return (f"Kolkata {round(now['temperature_2m'])} \u00b0C "
                 f"at {now['time'][-5:]}")
     except Exception as error:
-        print("Weather error:", error)
+        print("Weather error:", type(error).__name__)
         return ""
 
 
-def start(state):
+def start(state, lock=None):
     """Starts the listener and stats; returns the HUD's address suffix."""
+    state_lock = lock or threading.Lock()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     # create the keys first, so later updates never resize the dict mid-save
-    state.update(stats={}, news=[], weather="")
+    with state_lock:
+        state.update(stats={}, news=[], weather="")
 
     def stats():
         last, plan, gpu, count = None, "", {}, 0
@@ -87,34 +100,41 @@ def start(state):
                 battery = psutil.sensors_battery()
                 net, now = psutil.net_io_counters(), time.time()
                 speed = "-"
-                if last:
+                if last and now > last[2]:
                     down = (net.bytes_recv - last[0]) / (now - last[2]) / 1024
                     up = (net.bytes_sent - last[1]) / (now - last[2]) / 1024
                     speed = f"down {down:,.0f}  up {up:,.0f} KB/s"
                 last = (net.bytes_recv, net.bytes_sent, now)
-                if state.get("hud"):  # only while the dashboard is showing
+                with state_lock:
+                    hud_visible = bool(state.get("hud"))
+                if hud_visible:  # only while the dashboard is showing
                     gpu = read_gpu()
                     if count % 5 == 0:
                         plan = read_plan()
                     count += 1
-                state["stats"] = {
+                snapshot = {
                     "cpu": psutil.cpu_percent(),
                     "ram": psutil.virtual_memory().percent,
                     "disk": psutil.disk_usage("C:\\").percent,
                     "battery": battery.percent if battery else None,
                     "charging": bool(battery and battery.power_plugged),
                     "net": speed, "plan": plan, **gpu}
+                with state_lock:
+                    state["stats"] = snapshot
             except Exception as error:
-                print("Stats error:", error)
+                print("Stats error:", type(error).__name__)
             time.sleep(2)
 
     threading.Thread(target=stats, daemon=True).start()
 
     def weather():
         while True:
-            state["weather"] = read_weather() or state["weather"] \
-                or "Weather unavailable"
-            time.sleep(600 if "Kolkata" in state["weather"] else 60)
+            latest = read_weather()
+            with state_lock:
+                state["weather"] = latest or state["weather"] \
+                    or "Weather unavailable"
+                ok = "Kolkata" in state["weather"]
+            time.sleep(600 if ok else 60)
 
     threading.Thread(target=weather, daemon=True).start()
 
@@ -126,8 +146,9 @@ def start(state):
                     news += [f"{topic.upper()}: {r['title']}" for r in
                              DDGS(timeout=8).news(topic, max_results=2)]
                 except Exception as error:
-                    print("Headline error:", error)
-            state["news"] = news
+                    print("Headline error:", type(error).__name__)
+            with state_lock:
+                state["news"] = news
             time.sleep(600)
 
     threading.Thread(target=headlines, daemon=True).start()

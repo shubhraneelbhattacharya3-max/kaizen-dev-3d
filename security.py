@@ -18,11 +18,19 @@ AWAKE_SECONDS = 45
 KEY_NAME = "KAIZEN/gemini"
 
 # Programs that run whatever is typed into them. Kaizen never types here.
+# Note: code.exe and explorer.exe remain confirmation-gated until Phase 4
+# adds UI Automation focus-element checks (to avoid breaking editor/search typing).
 TERMINALS = {
-    "windowsterminal.exe", "openconsole.exe", "conhost.exe", "cmd.exe",
-    "powershell.exe", "pwsh.exe", "powershell_ise.exe", "wsl.exe",
-    "bash.exe", "mintty.exe", "ubuntu.exe", "putty.exe", "python.exe",
-    "py.exe", "regedit.exe", "mmc.exe",
+    "windowsterminal.exe", "wt.exe", "openconsole.exe", "conhost.exe",
+    "cmd.exe", "powershell.exe", "pwsh.exe", "powershell_ise.exe",
+    "wsl.exe", "bash.exe", "git-bash.exe", "sh.exe", "zsh.exe", "fish.exe",
+    "mintty.exe", "ubuntu.exe", "busybox.exe", "cygwin.exe",
+    "alacritty.exe", "wezterm-gui.exe", "kitty.exe", "hyper.exe",
+    "tabby.exe", "cmder.exe", "conemu.exe", "conemu64.exe",
+    "putty.exe", "ssh.exe", "scp.exe", "ftp.exe", "telnet.exe",
+    "python.exe", "py.exe", "node.exe", "deno.exe",
+    "cscript.exe", "wscript.exe", "mshta.exe", "rundll32.exe",
+    "regedit.exe", "mmc.exe",
 }
 
 YES = {"confirm", "yes confirm", "confirm yes", "kaizen confirm",
@@ -53,8 +61,12 @@ def save_key(key):
 def redact(text):
     """Hides anything that looks like a key before it reaches a file."""
     text = re.sub(r"AIza[0-9A-Za-z_\-]{10,}", "[key]", text)
-    return re.sub(r"(?i)((?:api[_-]?key|token|password|authorization)"
-                  r"[\"']?\s*[:=]\s*)[^\s,;&\"']+", r"\1[hidden]", text)
+    text = re.sub(r"\bsk-[0-9A-Za-z_\-]{16,}", "[key]", text)
+    text = re.sub(r"\bgh[pousr]_[0-9A-Za-z]{20,}", "[key]", text)
+    text = re.sub(r"(?i)((?:api[_-]?key|token|password|authorization)"
+                  r"[\"']?\s*[:=]\s*)(?:Bearer\s+)?[^\s,;&\"']+",
+                  r"\1[hidden]", text)
+    return re.sub(r"(?i)\b(Bearer\s+)[^\s,;&\"']+", r"\1[hidden]", text)
 
 
 def rotate(path, limit=1_000_000):

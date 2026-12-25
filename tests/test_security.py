@@ -1,12 +1,16 @@
 """Mocked tests. They do NOT prove anything works on real Windows."""
 import pathlib
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import apps
 import control
 import kaizen
+import panel
 import repair
+import screen
 import security
 import upgrade
 
@@ -16,6 +20,7 @@ NOTEPAD = (2, "notes - Notepad", "notepad.exe")
 
 def use_temp_folder(test):
     folder = pathlib.Path(tempfile.mkdtemp())
+    test.addCleanup(shutil.rmtree, folder, True)
     for target in (patch.object(security, "FOLDER", folder),
                    patch.object(kaizen.brain, "FOLDER", folder)):
         target.start()
@@ -207,6 +212,106 @@ class Routing(unittest.TestCase):
         (self.folder / "memory.txt").write_text("private note")
         self.assertEqual(kaizen.brain.relevant_notes("tell me about mars"), "")
         self.assertIn("private", kaizen.brain.relevant_notes("what's in my notes"))
+
+    def test_open_report_not_in_ask_list(self):
+        self.assertNotIn("open report", kaizen.ASK)
+
+    def test_open_link_checks_url_scheme(self):
+        bad_scan = {"prices": [{"url": "file:///C:/Windows/System32/cmd.exe"}]}
+        good_scan = {"prices": [{"url": "https://example.com/item"}]}
+        with patch.object(kaizen.webbrowser, "open") as browser:
+            with patch.object(kaizen, "last_scan", bad_scan):
+                self.assertFalse(kaizen.extra("open link 1"))
+                browser.assert_not_called()
+            with patch.object(kaizen, "last_scan", good_scan):
+                self.assertTrue(kaizen.extra("open link 1"))
+                browser.assert_called_once_with("https://example.com/item")
+
+
+class Hardening(unittest.TestCase):
+    def setUp(self):
+        self.folder = use_temp_folder(self)
+
+    def test_bearer_and_common_tokens_are_redacted(self):
+        cases = [
+            ("Authorization: Bearer MY_SUPER_SECRET_TOKEN", "MY_SUPER_SECRET_TOKEN"),
+            ("Bearer STANDALONE_SECRET_999", "STANDALONE_SECRET_999"),
+            ("key=sk-1234567890abcdefghijklmnop", "1234567890abcdefghijklmnop"),
+            ("ghp_1234567890abcdefghij1234", "1234567890abcdefghij1234"),
+        ]
+        for raw, secret in cases:
+            self.assertNotIn(secret, security.redact(raw), raw)
+
+    def test_expanded_terminal_blocklist(self):
+        for exe in ("wt.exe", "git-bash.exe", "cscript.exe", "wscript.exe",
+                    "mshta.exe", "rundll32.exe", "node.exe", "ssh.exe",
+                    "alacritty.exe", "conemu64.exe", "sh.exe"):
+            self.assertFalse(security.may_type((10, "App", exe)), exe)
+
+    def test_whatsapp_chat_rechecks_hwnd_and_may_type_before_enter(self):
+        actions = []
+        whatsapp = (10, "WhatsApp", "whatsapp.root.exe")
+        spoofed = (99, "WhatsApp - Terminal", "windowsterminal.exe")
+        windows = iter([whatsapp, spoofed])
+        with patch.object(control, "open_app", lambda n: True), \
+                patch.object(control, "front_title", lambda: "WhatsApp"), \
+                patch.object(control.time, "sleep", lambda s: None), \
+                patch.object(control, "press", lambda *k: actions.append(k)), \
+                patch.object(control, "type_text", lambda t: actions.append(t)), \
+                patch.object(security, "front_window", lambda: next(windows)):
+            reply = control.whatsapp_chat("soma")
+        self.assertIn("lost focus", reply.lower())
+        self.assertNotIn((0x0D,), actions)
+        audit_text = (self.folder / "audit.log").read_text()
+        self.assertIn("whatsapp_chat cancelled: window changed", audit_text)
+
+    def test_weather_action_is_audited(self):
+        with patch.object(control, "weather_in", lambda city: "25 degrees"):
+            self.assertEqual(control.run({"do": "weather", "value": "Kolkata"},
+                                         lambda q: False), "25 degrees")
+        self.assertIn("weather requested", (self.folder / "audit.log").read_text())
+
+    def test_screen_click_audits_outcomes_without_labels(self):
+        fake_img = screen.ImageGrab.grab.return_value.convert.return_value
+        fake_img.size = (1000, 1000)
+        with patch.object(screen.brain, "gemini", return_value='{"point": null}'):
+            screen.click("secret button", lambda q: True)
+        with patch.object(screen.brain, "gemini",
+                          return_value='{"point": [100, 200], "label": "Delete secret", "risky": true}'):
+            screen.click("delete secret", lambda q: False)
+        with patch.object(screen.brain, "gemini",
+                          return_value='{"point": [100, 200], "label": "Play song", "risky": false}'):
+            screen.click("play song", lambda q: False)
+        audit_text = (self.folder / "audit.log").read_text()
+        self.assertIn("click not found", audit_text)
+        self.assertIn("click not confirmed", audit_text)
+        self.assertIn("click done", audit_text)
+        self.assertNotIn("secret", audit_text)
+
+    def test_panel_post_rejects_bad_content_length(self):
+        import io
+        for header in ("abc", "-5"):
+            sent = []
+            handler = object.__new__(panel.Handler)
+            handler.headers = {"Content-Length": header}
+            handler.rfile = io.BytesIO(b"")
+            handler.send_response = lambda code: sent.append(code)
+            handler.end_headers = lambda: None
+            panel.Handler.do_POST(handler)
+            self.assertEqual(sent, [400], header)
+
+    def test_apps_start_menu_handles_single_dict_and_errors(self):
+        import subprocess
+        from types import SimpleNamespace
+        with patch.object(apps.subprocess, "run", return_value=SimpleNamespace(
+                stdout='{"Name": "Notepad", "AppID": "Microsoft.Notepad"}')):
+            self.assertEqual(apps.start_menu(), {"notepad": "Microsoft.Notepad"})
+        with patch.object(apps.subprocess, "run",
+                          side_effect=subprocess.TimeoutExpired("powershell", 10)):
+            self.assertEqual(apps.start_menu(), {})
+        with patch.object(apps.subprocess, "run", return_value=SimpleNamespace(
+                stdout="{bad json")):
+            self.assertEqual(apps.start_menu(), {})
 
 
 if __name__ == "__main__":

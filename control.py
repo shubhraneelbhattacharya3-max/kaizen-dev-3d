@@ -92,15 +92,21 @@ def whatsapp_chat(name):
     else:
         return "WhatsApp did not come to the front."
     time.sleep(2 if desktop else 7)  # let the chats load
-    if "whatsapp" not in front_title().lower() \
-            or not security.may_type(security.front_window()):
+    window = security.front_window()
+    if "whatsapp" not in window[1].lower() or not security.may_type(window):
+        security.audit("whatsapp_chat", "blocked: lost focus")
         return "WhatsApp lost focus, so I stopped."
     press(*((0x11, 0x46) if desktop else (0x11, 0x12, 0xBF)))  # chat search
     time.sleep(0.5)
     type_text(name)
     time.sleep(1.5)
-    if "whatsapp" in front_title().lower():
-        press(0x0D)  # opens the top search result
+    current = security.front_window()
+    if current[0] != window[0] or not security.may_type(current) \
+            or "whatsapp" not in current[1].lower():
+        security.audit("whatsapp_chat", "cancelled: window changed")
+        return "WhatsApp lost focus before opening the chat, so I stopped."
+    press(0x0D)  # opens the top search result
+    security.audit("whatsapp_chat", "done")
     return f"Opened the top match for {name}. Please check it."
 
 
@@ -116,7 +122,7 @@ def weather_in(city):
                   "temperature_2m,apparent_temperature&latitude="
                   f"{place['latitude']}&longitude={place['longitude']}")["current"]
     except Exception as error:
-        print("Weather error:", error)
+        print("Weather error:", type(error).__name__)
         return f"I couldn't get the weather for {city}."
     return (f"{place['name']} is {round(now['temperature_2m'])} degrees, feels "
             f"like {round(now['apparent_temperature'])}.")
@@ -178,6 +184,7 @@ def run(step, confirm):
     do, value = step.get("do"), str(step.get("value", ""))
     query = urllib.parse.quote_plus(value)
     if do == "weather":
+        security.audit(do, "requested")
         return weather_in(value)
     if do == "click":
         security.audit(do, "requested")
