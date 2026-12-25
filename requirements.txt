@@ -1,0 +1,11 @@
+numpy
+sounddevice
+faster-whisper
+nvidia-cublas-cu12
+nvidia-cudnn-cu12
+ddgs
+edge-tts
+pywin32
+psutil
+opencv-python
+pillow

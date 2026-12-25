@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>KAIZEN</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--cy:#22d3ff;--ice:#cdf4ff;--vi:#9b7bff;--line:#2bd4ff3d}
+html,body{height:100%;overflow:hidden;background:radial-gradient(circle at 50% 46%,#0a2036 0,#030914 46%,#010309 100%);color:var(--ice);font:clamp(11px,1.55vh,20px)/1.45 Bahnschrift,'Segoe UI',system-ui,sans-serif}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;background:linear-gradient(#3cf0ff0a 1px,transparent 1px),linear-gradient(90deg,#3cf0ff0a 1px,transparent 1px),radial-gradient(circle at 85% 90%,#7a4bff1f,transparent 40%);background-size:5vh 5vh,5vh 5vh,auto}
+#reactor{position:fixed;left:0;right:0;top:7vh;bottom:18vh}
+.no3d #reactor{background:radial-gradient(circle,#22d3ff55,#22d3ff11 18%,transparent 30%)}
+.glass{position:fixed;border:1px solid var(--line);background:linear-gradient(150deg,#0b253a9e,#040c1873);backdrop-filter:blur(10px);box-shadow:0 0 2.4vh #22d3ff1c,inset 0 0 3.6vh #22d3ff12;clip-path:polygon(1.8vh 0,100% 0,100% calc(100% - 1.8vh),calc(100% - 1.8vh) 100%,0 100%,0 1.8vh);animation:boot .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes boot{from{opacity:0;transform:scale(.94);filter:brightness(2.6)}}
+h2{font-size:.86em;font-weight:600;letter-spacing:.32em;color:var(--cy);margin-bottom:1vh}
+header{left:1.4vw;right:1.4vw;top:1.4vh;height:7.4vh;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 1.6vw}
+header b{font-size:3.1vh;letter-spacing:.7em;margin-right:-.7em;color:#fff;text-shadow:0 0 1.6vh var(--cy)}
+#clock{font-size:2.3vh;letter-spacing:.12em}#date,#wx{opacity:.65}
+.right{text-align:right}#status{font-size:1.7vh;letter-spacing:.24em;color:var(--cy)}
+.side{width:21vw;top:10.4vh;bottom:4.4vh;padding:1.6vh 1.1vw;display:flex;flex-direction:column;gap:1.4vh;overflow:hidden}
+#left{left:1.4vw}#rightp{right:1.4vw;transition:width .35s}#rightp.wide{width:44vw;z-index:4}
+.bar{margin-bottom:1vh}.bar p{display:flex;justify-content:space-between}.bar i{display:block;height:.55vh;background:#2bd4ff1f;margin-top:.35vh}
+.bar u{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--vi),var(--cy));box-shadow:0 0 1vh var(--cy);transition:width .6s}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.45vh 1vw;font-size:.95em}dt{opacity:.6}dd{text-align:right}
+#log{flex:1;min-height:0;overflow:hidden;opacity:.75;font-size:.9em}
+#history{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--cy) transparent}
+.msg{margin-bottom:1vh;padding-left:.7vw;border-left:2px solid var(--line);white-space:pre-wrap}.msg.u{border-color:var(--vi);opacity:.65}
+#q{opacity:.6}#a{font-size:1.2em;color:#fff;max-height:22vh;overflow:auto}
+#task div{display:flex;gap:.6vw;margin-bottom:.4vh}#task .running{color:var(--cy);animation:blink 1s infinite alternate}#task .failed{color:#ff6b7d}#task .done{opacity:.7}
+@keyframes blink{to{opacity:.45}}
+#state{position:fixed;left:0;right:0;bottom:18.2vh;text-align:center;letter-spacing:.7em;font-size:2vh;color:var(--cy);text-shadow:0 0 1.4vh var(--cy);pointer-events:none}
+#dock{position:fixed;left:24vw;right:24vw;bottom:4.2vh;display:flex;flex-direction:column;gap:1vh;z-index:3}
+#keys{display:flex;justify-content:center;gap:.6vw;flex-wrap:wrap}
+button{background:#2bd4ff17;border:1px solid var(--line);color:var(--ice);font:inherit;letter-spacing:.14em;padding:.6vh 1vw;cursor:pointer;transition:background .2s,box-shadow .2s}
+button:hover,button:focus-visible{background:#2bd4ff45;box-shadow:0 0 1.6vh #2bd4ff66}
+form{display:flex;gap:.7vw;align-items:center}
+input{flex:1;height:6.2vh;min-width:0;border:1px solid var(--line);border-radius:4vh;background:#04121fcc;outline:0;color:#fff;font:2vh Consolas,monospace;padding:0 1.4vw}
+input:focus{border-color:var(--cy);box-shadow:0 0 2vh #22d3ff55}
+#mic{width:7.6vh;height:7.6vh;flex:none;border-radius:50%;padding:0;border:2px solid var(--cy);box-shadow:0 0 2.4vh #22d3ff66,inset 0 0 2vh #22d3ff44}
+#mic svg{width:52%;height:52%;fill:none;stroke:currentColor;stroke-width:2;vertical-align:middle}
+#mic.off{border-color:#ff5566;color:#ff8895;box-shadow:0 0 2.4vh #ff556666}
+.send{height:6.2vh;border-radius:4vh}
+body.error header,body.error .side{border-color:#ff3b5577;box-shadow:0 0 2.4vh #ff3b5533}body.error #state,body.error #status{color:#ff6b7d;text-shadow:0 0 1.4vh #ff3b55}
+#ticker{position:fixed;left:1.4vw;right:1.4vw;bottom:.5vh;white-space:nowrap;overflow:hidden;color:#7cd9ff;font-size:.9em;opacity:.8}
+#ticker span{display:inline-block;padding-left:100%;animation:run 90s linear infinite}
+@keyframes run{to{transform:translateX(-100%)}}
+@media (max-width:1000px){.side{width:30vw;bottom:24vh}#rightp.wide{width:70vw}#dock{left:2vw;right:2vw}#keys{display:none}}
+#scan{position:fixed;left:27vw;right:27vw;top:11vh;bottom:12vh;z-index:5;display:none;flex-direction:column;gap:1.5vh;padding:2vh;border:1px solid #2bd4ff;background:#031421f2;box-shadow:0 0 5vh #2bd4ff55;animation:boot .5s both;overflow:hidden}
+#scan h2{color:#2bd4ff;letter-spacing:.3em;font-size:1.8vh;display:flex;justify-content:space-between}
+#name{font-size:3.2vh;color:#fff;text-shadow:0 0 1.5vh #2bd4ff}
+#view{position:relative;flex:0 0 34vh;border:1px solid #2bd4ff44;overflow:hidden;background:repeating-radial-gradient(circle,#2bd4ff22 0 1px,transparent 1px 4vh)}
+#photo{width:100%;height:100%;object-fit:contain}
+#view::before{content:'';position:absolute;inset:4%;z-index:1;--c:#2bd4ff;background:linear-gradient(var(--c),var(--c)) 0 0/5vh 3px,linear-gradient(var(--c),var(--c)) 0 0/3px 5vh,linear-gradient(var(--c),var(--c)) 100% 0/5vh 3px,linear-gradient(var(--c),var(--c)) 100% 0/3px 5vh,linear-gradient(var(--c),var(--c)) 0 100%/5vh 3px,linear-gradient(var(--c),var(--c)) 0 100%/3px 5vh,linear-gradient(var(--c),var(--c)) 100% 100%/5vh 3px,linear-gradient(var(--c),var(--c)) 100% 100%/3px 5vh;background-repeat:no-repeat}
+.busy #view::after{content:'';position:absolute;left:0;right:0;height:14%;background:linear-gradient(transparent,#3cffaa99,#fff);animation:laser 1.3s ease-in-out infinite alternate}
+@keyframes laser{from{top:-14%}to{top:100%}}
+#scanstatus{color:#3cffaa;letter-spacing:.4em;text-align:center}
+#chart{flex:0 0 auto;display:none;width:100%}#chart text{fill:#bfefff;font-size:13px}
+#chart polyline{fill:none;stroke:#3cffaa;stroke-width:3;stroke-dasharray:3000;animation:trace 2s both}
+@keyframes trace{from{stroke-dashoffset:3000}to{stroke-dashoffset:0}}
+#info{min-height:12vh;overflow:auto;flex:1;white-space:pre-wrap;line-height:1.5}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid #2bd4ff33;padding:.7vh 0;animation:boot .4s both}
+.row button{padding:.3vh 1vw;border:1px solid #2bd4ff}
+
+#scan{inset:0;left:0;right:0;top:0;bottom:0;padding:3vh 3vw;gap:2vh 2.5vw;border:0;z-index:20;
+ grid-template-columns:44% 1fr;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;
+ grid-template-areas:"head head" "view name" "view info" "status info" "chart info" "cap cap";
+ background:radial-gradient(circle at 15% 20%,#3b146b99,transparent 45%),radial-gradient(circle at 90% 90%,#7a3a0877,transparent 45%),#07040f}
+#scan::before{content:'';position:absolute;inset:-50%;pointer-events:none;background:repeating-conic-gradient(from 0deg,#ffb34709 0 6deg,transparent 6deg 18deg);animation:spin 60s linear infinite}
+#scan::after{content:'';position:absolute;inset:1.2vh;pointer-events:none;border:1px solid #ffb34755;clip-path:polygon(0 0,18% 0,18% 1px,82% 1px,82% 0,100% 0,100% 100%,82% 100%,82% calc(100% - 1px),18% calc(100% - 1px),18% 100%,0 100%)}
+@keyframes spin{to{transform:rotate(360deg)}}
+#scan>*{position:relative;z-index:1;min-width:0}
+#scan h2{grid-area:head;color:#ffb347;font-size:2.4vh;border-bottom:1px solid #ffb34755;padding-bottom:1.5vh}
+#scan button{color:#ffd9a0;background:#ffb34722;border:1px solid #ffb347;padding:.8vh 1.5vw;margin-left:1vw}
+#view{grid-area:view;align-self:start;height:46vh;border-color:#ffb34766;background:#0008}
+#view::before{--c:#ffb347}
+.busy #view::after{background:linear-gradient(transparent,#c86bff99,#fff)}
+#scanstatus{grid-area:status;color:#c86bff;font-size:2.2vh}
+#name{grid-area:name;align-self:start;font-size:6vh;line-height:1.15;background:linear-gradient(90deg,#fff,#ffb347,#c86bff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+#chart{grid-area:chart}#chart polyline{stroke:#ffb347;filter:drop-shadow(0 0 6px #ffb347)}#chart text{fill:#ffe6c2}
+#info{grid-area:info;font-size:2.4vh;line-height:1.6;color:#f4ecff;padding-right:1vw;scrollbar-width:thin;scrollbar-color:#ffb347 transparent}
+.row{border:0;border-left:4px solid #ffb347;background:linear-gradient(90deg,#ffb3471c,#c86bff0d);margin-bottom:1vh;padding:1.4vh 1vw;gap:1vw;align-items:center;font-size:2.6vh}
+.row :last-child{color:#ffd9a0;font-weight:bold;text-align:right}
+#caption{grid-area:cap;text-align:center;font-size:2.3vh;color:#ffe6c2;min-height:3vh}
+#scan.nomedia{grid-template-areas:"head head" "name name" "info info" "info info" "info info" "cap cap"}
+#scan.nomedia #chart,#scan.nomedia #scanstatus{display:none}
+#scan.aiming{grid-template-areas:"head head" "view view" "view view" "view view" "status status" "cap cap"}
+#scan.aiming #view{height:72vh}#scan.aiming #name,#scan.aiming #info{display:none}
+</style></head><body>
+<div id="reactor"></div>
+<header class="glass"><div><div id="clock"></div><div id="date"></div></div><b>KAIZEN</b><div class="right"><div id="status">ONLINE</div><div id="wx">Weather: waiting</div></div></header>
+<aside class="glass side" id="left">
+<section><h2>SYSTEM</h2><div id="bars"></div>
+<dl><dt>CPU temp</dt><dd id="cputemp">unavailable</dd><dt>GPU temp</dt><dd id="gputemp">unavailable</dd><dt>GPU memory</dt><dd id="vram">unavailable</dd><dt>Network</dt><dd id="net">-</dd><dt>Windows plan</dt><dd id="plan">unavailable</dd><dt>OMEN mode</dt><dd>not readable yet</dd></dl></section>
+<h2>ACTIVITY</h2><div id="log"></div></aside>
+<aside class="glass side" id="rightp">
+<div style="display:flex;justify-content:space-between"><h2>CONVERSATION</h2><button type="button" id="wide">EXPAND</button></div>
+<div id="history"></div><div><div id="q"></div><div id="a">Say something, or type below.</div></div>
+<section><h2>TASKS</h2><div id="task">No active task</div></section>
+<section><h2>RESEARCH</h2><div id="research">Idle</div></section></aside>
+<div id="state">IDLE</div>
+<div id="dock"><div id="keys"></div>
+<form id="f"><button type="button" id="mic" title="Pause or resume the microphone" aria-label="Microphone"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input id="in" placeholder="Type a command for KAIZEN..." autocomplete="off" autofocus><button class="send">SEND</button><button type="button" class="send" id="claude">CLAUDE</button><button type="button" class="send" id="fx">FULL FX</button></form></div>
+<div id="scan"><h2><span>ANALYSIS</span><span><button type="button" id="hush">STOP VOICE</button><button type="button" id="x">CLOSE</button></span></h2><div id="view"><img id="photo"></div><div id="scanstatus"></div><div id="name"></div><svg id="chart" viewBox="0 0 700 200"></svg><div id="info"></div><div id="caption"></div></div>
+<div id="ticker"><span id="news">Connecting to live feeds...</span></div>
+<script>
+const $ = id => document.getElementById(id);
+const [port, token] = location.hash.slice(1).split(':');
+window.kzLive = {mode:'IDLE', level:0, speaking:false};
+window.kzLight = false;
+try { window.kzLight = localStorage.getItem('kzLight') === '1'; } catch (e) {}
+let s = {mode:'ONLINE', log:[], answer:''}, typed = 0, shownScan = '', shownNews = '', shownHistory = '';
+function el(cls, text){ return Object.assign(document.createElement('div'), {className:cls, textContent:text}); }
+function chart(c){
+  const box = $('chart');
+  box.style.display = c ? 'block' : 'none';
+  box.replaceChildren();
+  if (!c) return;
+  const add = (tag, attrs, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; box.append(e); };
+  const vals = c.points.map(p => p[1]), lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const xy = vals.map((v, i) => [40 + i * 620 / (vals.length - 1), 155 - (v - lo) / span * 115]);
+  add('text', {x:10, y:14}, c.label);
+  add('polyline', {points: xy.join(' ')});
+  xy.forEach(([x, y], i) => {
+    add('circle', {cx:x, cy:y, r:4, fill:'#fff'});
+    add('text', {x, y:y - 10, 'text-anchor':'middle'}, vals[i].toLocaleString('en-IN'));
+    add('text', {x, y:185, 'text-anchor':'middle'}, c.points[i][0]);
+  });
+}
+function render(v){
+  $('scan').style.display = v ? 'grid' : 'none';
+  if (!v) return;
+  $('scan').classList.toggle('busy', v.stage === 'analysing');
+  $('scan').classList.toggle('aiming', v.stage === 'aim' || v.stage === 'camera');
+  $('scan').classList.toggle('nomedia', v.stage === 'done' && !v.photo && !v.chart);
+  chart(v.chart);
+  $('view').style.display = v.stage !== 'done' || v.photo ? 'block' : 'none';
+  if (v.photo) $('photo').src = v.photo;
+  $('photo').style.visibility = v.photo ? 'visible' : 'hidden';
+  $('scanstatus').textContent = {camera:'CAMERA LOCKING ON...', aim:'LINE IT UP - CAPTURING IN ' + v.count, analysing:'SCANNING OBJECT...'}[v.stage] || '';
+  $('photo').style.transform = v.stage === 'aim' ? 'scaleX(-1)' : '';
+  $('name').textContent = v.name || '';
+  const rows = (v.facts || []).map(([k, val]) => { const r = el('row', ''); r.append(el('', k), el('', val)); return r; });
+  (v.prices || []).forEach((p, i) => {
+    const r = el('row', ''), b = Object.assign(document.createElement('button'), {type:'button', textContent:'OPEN ' + (i + 1), onclick:() => send('open link ' + (i + 1))});
+    r.append(el('', p.shop), el('', p.price), b); rows.push(r);
+  });
+  rows.forEach((r, i) => r.style.animationDelay = i * .08 + 's');
+  $('info').replaceChildren(...rows, el('', v.text || ''));
+}
+$('x').onclick = () => send('close report');
+$('hush').onclick = () => send('stop');
+const NAMES = {ONLINE:'IDLE', ANSWER:'IDLE', READY:'IDLE', SEARCHING:'RESEARCHING', ASLEEP:'ASLEEP', LISTENING:'LISTENING', THINKING:'THINKING', EXECUTING:'EXECUTING', ERROR:'ERROR'};
+const BARS = [['cpu','CPU'],['gpu','GPU'],['ram','RAM'],['disk','DISK C:'],['battery','BATTERY']];
+$('bars').innerHTML = BARS.map(([k, n]) => `<div class="bar"><p><span>${n}</span><span id="${k}-v">-</span></p><i><u id="${k}"></u></i></div>`).join('');
+[['CHROME','open chrome'],['FILES','open files'],['NOTEPAD','open notepad'],['CALCULATOR','open calculator'],['YOUTUBE','open youtube']].forEach(([label, cmd]) =>
+  $('keys').append(Object.assign(document.createElement('button'), {type:'button', textContent:label, onclick:() => send(cmd)})));
+function stats(v){
+  for (const [k] of BARS){
+    const known = typeof v[k] === 'number';
+    $(k).style.width = (known ? v[k] : 0) + '%';
+    $(k + '-v').textContent = known ? Math.round(v[k]) + '%' + (k === 'battery' && v.charging ? ' charging' : '') : 'unavailable';
+  }
+  $('gputemp').textContent = v.gputemp != null ? v.gputemp + ' \u00b0C' : 'unavailable';
+  $('vram').textContent = v.vram || 'unavailable';
+  $('net').textContent = v.net || '-';
+  $('plan').textContent = v.plan || 'unavailable';
+}
+window.apply = n => {
+  const scan = JSON.stringify(n.scan || null);
+  if (scan !== shownScan){ shownScan = scan; render(n.scan); }
+  const news = (n.news || []).join('   \u25c6   ');
+  if (news && news !== shownNews){ shownNews = news; $('news').textContent = news; }
+  if (!n.answer.startsWith(s.answer) || !s.answer) typed = 0;
+  s = n;
+  window.kzLive = {mode: n.mode === 'ONLINE' || n.mode === 'ANSWER' || n.mode === 'READY' ? 'IDLE' : n.mode, level: n.level || 0, speaking: !!n.speaking};
+  const name = n.mode === 'ERROR' ? 'ERROR' : n.speaking ? 'SPEAKING' : NAMES[n.mode] || n.mode;
+  $('state').textContent = $('status').textContent = name;
+  document.body.classList.toggle('error', name === 'ERROR');
+  $('mic').classList.toggle('off', !!n.muted);
+  $('mic').title = n.muted ? 'Microphone paused: click to resume' : 'Click to pause the microphone';
+  if (n.muted) $('state').textContent = $('state').textContent + ' \u00b7 MIC PAUSED';
+  if (n.weather) $('wx').textContent = n.weather;
+  stats(n.stats || {});
+  $('log').replaceChildren(...n.log.slice(-10).map(t => el('', '> ' + t.slice(0, 60))));
+  const past = JSON.stringify(n.history || []);
+  if (past !== shownHistory){
+    shownHistory = past;
+    let list = n.history || [];
+    if (list.length && list[list.length - 1][1] === n.answer) list = list.slice(0, -1);
+    $('history').replaceChildren(...list.map(([who, text]) => el('msg ' + (who === 'you' ? 'u' : ''), text)));
+    $('history').scrollTop = 1e9;
+  }
+  const task = n.task;
+  $('task').replaceChildren(...(task ? task.steps.map(x => el(x.status, ({done:'\u2713', running:'\u25b6', failed:'\u2715', waiting:'\u00b7'})[x.status] + ' ' + x.name)) : [el('', 'No active task')]));
+  $('research').textContent = n.mode === 'SEARCHING' ? (n.log[n.log.length - 1] || 'searching') : 'Idle';
+};
+setInterval(() => {
+  const tag = document.createElement('script');
+  tag.src = 'state.js?' + Date.now();
+  tag.onload = tag.onerror = () => tag.remove();
+  document.body.appendChild(tag);
+}, 150);
+function send(text){
+  if (text && port) fetch(`http://127.0.0.1:${port}/`, {method:'POST', mode:'no-cors', body: token + '\n' + text});
+  $('in').value = '';
+}
+$('f').onsubmit = e => { e.preventDefault(); send($('in').value.trim()); };
+$('claude').onclick = () => { const v = $('in').value.trim(); if (v) send('ask claude ' + v); };
+$('mic').onclick = () => send(s.muted ? 'mic on' : 'mic off');
+$('wide').onclick = () => { $('wide').textContent = $('rightp').classList.toggle('wide') ? 'SHRINK' : 'EXPAND'; };
+const fx = () => $('fx').textContent = window.kzLight ? 'LIGHT FX' : 'FULL FX';
+$('fx').onclick = () => { window.kzLight = !window.kzLight; window.kzSetLight?.(window.kzLight); fx(); try { localStorage.setItem('kzLight', window.kzLight ? '1' : '0'); } catch (e) {} };
+fx();
+setInterval(() => {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  $('date').textContent = d.toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long'});
+}, 500);
+setInterval(() => {
+  $('q').textContent = s.question ? '> ' + s.question : '';
+  $('caption').textContent = s.speaking ? s.answer : '';
+  if (s.answer){ typed += 2; $('a').textContent = s.answer.slice(0, typed); }
+}, 45);
+</script>
+<script src="reactor.js"></script>
+</body></html>

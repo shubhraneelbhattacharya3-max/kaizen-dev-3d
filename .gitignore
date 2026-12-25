@@ -1,0 +1,38 @@
+# Secrets & credentials
+key.txt
+*.key
+.env
+.env.*
+
+# Personal data & runtime outputs
+memory.txt
+state.js
+state.tmp
+audit.log*
+kaizen.log*
+*.log
+*.log.old
+research/
+backup/
+proposed_fix.txt
+scan.jpg
+preview.jpg
+preview.tmp.jpg
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Node / UI build
+ui_src/node_modules/
+node_modules/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
